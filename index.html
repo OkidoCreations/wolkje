@@ -201,6 +201,7 @@ nav.tabs a[aria-current=page]{color:var(--navy);background:var(--mint-l)}
         <button data-e="oranje" aria-pressed="false"><span class="bol" style="background:#f4b440"></span>Oranje</button>
         <button data-e="rood" aria-pressed="false"><span class="bol" style="background:#f2cdd7;border:2px solid #e3a6b6"></span>Rood</button>
       </div>
+      <button class="tekstknop" id="ziek-knop" aria-pressed="false" style="align-self:center;font-size:14px">🤒 Ziek op bed vandaag</button>
     </div>
     <div class="kaart" id="reisje-mini" hidden></div>
     <div class="kaart" id="backup-herinnering" hidden style="background:#fff8ea">
@@ -505,17 +506,25 @@ function dagStatus(k){
   return {ankers, gedaan, totaal:ankers.length, geslaagd, vol: ankers.length > 0 && gedaan === ankers.length};
 }
 function dagPunten(d){ return Object.values(d.gedaan || {}).reduce((s,v) => s + (Number(v)||0), 0) + (d.bonus||0) + (d.vol ? 20 : 0); }
-function verdiend(){ return Object.values(S.days).reduce((s,d) => s + dagPunten(d), 0); }
+const BADGE_PT = 25;
+function verdiend(){ return Object.values(S.days).reduce((s,d) => s + dagPunten(d), 0) + BADGE_PT * (S.settings.badgesGezien||[]).length; }
 function saldo(){
   const ingew = (S.settings.ingewisseld||[]).reduce((s,x) => s + x.kosten, 0);
   const acc = (S.settings.gekocht||[]).filter(id => !(S.settings.cadeauAcc||[]).includes(id)).reduce((s,id) => s + (ACC[id]?.kosten||0), 0);
   return verdiend() - ingew - acc;
 }
+function actiefDag(k){ const d = S.days[k]; return !!(d && Object.keys(d.gedaan||{}).length > 0); }
+function ziekDag(k){ const d = S.days[k]; return !!(d && d.ziek); }
 function reeks(){
   let n = 0; let d = vandaag();
-  if(!dagStatus(dkey(d)).geslaagd) d = plusDagen(d,-1);
-  for(let i=0;i<400;i++){ const k = dkey(d); if(S.days[k] && dagStatus(k).geslaagd){ n++; d = plusDagen(d,-1); } else break; }
+  if(!actiefDag(dkey(d))) d = plusDagen(d,-1);
+  for(let i=0;i<400;i++){ const k = dkey(d); if(actiefDag(k)) n++; else if(!ziekDag(k)) break; d = plusDagen(d,-1); }
   return n;
+}
+function aansluitend(vorige, k){
+  let d = plusDagen(vanKey(vorige), 1);
+  for(let i=0;i<60;i++){ const dk = dkey(d); if(dk === k) return true; if(!ziekDag(dk)) return false; d = plusDagen(d, 1); }
+  return false;
 }
 function statistiek(){
   const s = {totaal:0, volleDagen:0, besteReeks:0, geslaagd:0, soort:{}, volleWeken:0};
@@ -528,7 +537,7 @@ function statistiek(){
     st.ankers.forEach(a => { if(d.gedaan[a.id] != null && a.soort){ s.soort[a.soort] = (s.soort[a.soort]||0)+1; } });
     if(d.opstaanDoel) s.soort.opstaanDoel = (s.soort.opstaanDoel||0)+1;
     if(st.geslaagd){ s.geslaagd++; const wk = weekKey(vanKey(k)); perWeek[wk] = (perWeek[wk]||0)+1;
-      rij = (vorige && dkey(plusDagen(vanKey(vorige),1)) === k) ? rij+1 : 1; vorige = k; s.besteReeks = Math.max(s.besteReeks, rij); }
+      rij = (vorige && aansluitend(vorige, k)) ? rij+1 : 1; vorige = k; s.besteReeks = Math.max(s.besteReeks, rij); }
   });
   s.volleWeken = Object.values(perWeek).filter(n => n >= 7).length;
   return s;
@@ -592,6 +601,7 @@ function ballonTekst(st, dd, d){
   const naam = S.settings.naam || 'Wolkje';
   const k = dkey(vandaag());
   if(dd.id === 'nacht') return kies(['Sssst... tijd om te slapen. Morgen weer een nieuwe dag. 💤','Licht uit, telefoon weg. Je hebt het goed gedaan vandaag.','Ik ga ook slapen hoor. Welterusten! 🌙'], k);
+  if(d.ziek) return kies(['Lekker uitzieken. Ik pas op je reeks, beloofd. 💗','Beterschap! Vandaag hoef je helemaal niks.','Ik kruip gezellig naast je onder de deken. ☁️','Rust is nu het allerbeste wat je voor jezelf kunt doen.'], k);
   if(!d.energie) return kies([`Goeiemorgen! Hoe is je energie vandaag? Tik het even aan.`,`Hoi, ik ben ${naam}! Eerst even voelen: hoe gaat het met je?`], k);
   if(d.energie === 'rood' && !st.vol) return kies(['Zachte dag vandaag. Alleen je basisankers tellen, en dat is MEER dan genoeg. 💗','Rustig aan vandaag. Ik ben er gewoon, ook als het niet lukt.','Een rode dag mag. Wees lief voor jezelf vandaag.'], k);
   if(st.vol) return kies(['Helemaal vol! Wat ben je goed bezig, ik ben er een beetje trots op. ☁️✨','Alles gedaan! Ik maak een vreugdesprongetje voor je.','Een vol wolkje! Geniet er even van.'], k);
@@ -610,17 +620,19 @@ function renderVandaag(){
   const nu = vandaag(); const k = dkey(nu); const d = dag(k);
   const st = dagStatus(k); const dd = huidigDagdeel();
   $('#datum').textContent = nu.toLocaleDateString('nl-NL', {weekday:'long', day:'numeric', month:'long'});
-  const kleur = d.energie === 'rood' && dd.id !== 'nacht' ? 'roze' : dd.kleur;
+  const kleur = (d.ziek || d.energie === 'rood') && dd.id !== 'nacht' ? 'roze' : dd.kleur;
   const vul = st.totaal ? st.gedaan / st.totaal : 0;
   const svg = $('#wolk');
-  tekenWolk(svg, {kleur, vul, slaap: dd.id === 'nacht', accs: S.settings.aan || [], zachtjes: d.energie === 'rood'});
+  tekenWolk(svg, {kleur, vul, slaap: dd.id === 'nacht' || !!d.ziek, accs: S.settings.aan || [], zachtjes: d.energie === 'rood' || !!d.ziek});
   svg.querySelector('.lichaam').classList.add('zweef');
   $('#ballon').textContent = ballonTekst(st, dd, d);
   $('#s-gedaan').textContent = `${st.gedaan}/${st.totaal}`;
   $('#s-reeks').textContent = reeks();
   $('#s-punten').textContent = saldo();
   document.querySelectorAll('.energie button').forEach(b => b.setAttribute('aria-pressed', String(d.energie === b.dataset.e)));
-  $('#energie-uitleg').textContent = d.energie === 'rood' ? 'zachte dag: je basisankers zijn genoeg' : d.energie === 'groen' ? 'volle energie: ga voor al je ankers' : d.energie === 'oranje' ? 'de helft van je ankers is een geslaagde dag' : 'elke ochtend even aantikken';
+  $('#ziek-knop').setAttribute('aria-pressed', String(!!d.ziek));
+  $('#ziek-knop').textContent = d.ziek ? '🤒 Ziek op bed (tik om terug te zetten)' : '🤒 Ziek op bed vandaag';
+  $('#energie-uitleg').textContent = d.ziek ? 'ziek op bed: vandaag hoeft niks, je reeks blijft staan' : d.energie === 'rood' ? 'zachte dag: je basisankers zijn genoeg' : d.energie === 'groen' ? 'volle energie: ga voor al je ankers' : d.energie === 'oranje' ? 'de helft van je ankers is een geslaagde dag' : 'elke ochtend even aantikken';
 
   if(!S.settings.gestart){ S.settings.gestart = k; Opslag.bewaar('settings'); }
   const dagenBezig = Math.round((vanKey(k) - vanKey(S.settings.gestart)) / 864e5);
@@ -666,6 +678,7 @@ function vinkAan(id){
   }
   const st = dagStatus(k); if(!st.vol && d.vol) d.vol = false;
   Opslag.bewaar('d-' + k); Opslag.bewaar('settings'); render();
+  checkBadges();
 }
 function springen(){ const g = $('#wolk .lichaam'); if(!g) return; g.classList.remove('zweef'); g.classList.add('spring'); setTimeout(() => { g.classList.remove('spring'); g.classList.add('zweef'); }, 750); }
 
@@ -867,7 +880,37 @@ function route(){
 let toastT;
 function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('zie'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('zie'), 2200); }
 function openVel(html){ $('#vel').innerHTML = html; $('#scherm').classList.add('open'); const f = $('#vel').querySelector('input,button'); if(f) f.focus(); }
-function sluitVel(){ $('#scherm').classList.remove('open'); }
+function sluitVel(){ $('#scherm').classList.remove('open');
+  if(badgeWacht){ const h = badgeWacht; badgeWacht = null; setTimeout(() => { openVel(h); springen(); }, 400); } }
+let badgeWacht = null;
+const BADGE_ZINNEN = ['Kijk jou nou! Zo trots op je.','Wat goed van je, echt waar!','Dit heb je helemaal zelf gedaan.','Yes! Jij zorgt goed voor jezelf.','Wat een topper ben jij!'];
+function checkBadges(){
+  if(!S.settings) return;
+  const st = statistiek();
+  const behaald = BADGES.filter(b => b.tel(st) >= b.doel);
+  const eersteKeer = !Array.isArray(S.settings.badgesGezien);
+  const gezien = new Set(S.settings.badgesGezien || []);
+  const nieuw = behaald.filter(b => !gezien.has(b.id));
+  if(!eersteKeer && !nieuw.length) return;
+  S.settings.badgesGezien = [...gezien, ...nieuw.map(b => b.id)];
+  Opslag.bewaar('settings');
+  if(!nieuw.length){ return; }
+  const naam = esc(S.settings.naam || 'Wolkje');
+  let html;
+  if(eersteKeer){
+    html = `<div class="doos">🏅</div><h2>Jouw badges tot nu toe</h2><p>Kijk eens wat je al allemaal hebt verdiend! Voor elke badge krijg je <b>${BADGE_PT} bonuspunten</b>, dus er staan er nu <b>${nieuw.length * BADGE_PT}</b> extra in je spaarpot.</p>
+      <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px">${nieuw.map(b => `<span class="pil" style="background:var(--mint-l);border-radius:99px;padding:6px 12px;color:var(--navy);font-weight:600">${b.ico} ${esc(b.naam)}</span>`).join('')}</div>`;
+  } else if(nieuw.length === 1){
+    const b = nieuw[0];
+    html = `<div class="doos">${b.ico}</div><h2>Nieuwe badge!</h2><p style="font-size:19px;color:var(--navy);font-weight:600">${esc(b.naam)}</p><p>${esc(b.uitleg)}. ${kies(BADGE_ZINNEN, b.id + Date.now())}</p><p><b>+${BADGE_PT} bonuspunten</b> van ${naam} ☁️</p>`;
+  } else {
+    html = `<div class="doos">🏅</div><h2>${nieuw.length} nieuwe badges!</h2><div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px">${nieuw.map(b => `<span style="background:var(--mint-l);border-radius:99px;padding:6px 12px;color:var(--navy);font-weight:600">${b.ico} ${esc(b.naam)}</span>`).join('')}</div><p>${kies(BADGE_ZINNEN, String(Date.now()))}</p><p><b>+${nieuw.length * BADGE_PT} bonuspunten</b> van ${naam} ☁️</p>`;
+  }
+  html = `<div class="cadeau">${html}<button class="knop" data-actie="sluit">Dankjewel!</button></div>`;
+  render();
+  if($('#scherm').classList.contains('open')) badgeWacht = html;
+  else setTimeout(() => { if($('#scherm').classList.contains('open')) badgeWacht = html; else { openVel(html); springen(); } }, 700);
+}
 $('#scherm').addEventListener('click', e => { if(e.target.id === 'scherm' && !$('#vel').dataset.vast) sluitVel(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('#scherm').classList.contains('open') && !$('#vel').dataset.vast) sluitVel(); });
 
@@ -1043,11 +1086,11 @@ const UITLEG = [
  ['🕐','Dagdelen', `<p>Je dag is verdeeld in stukjes: standaard ochtend, overdag en avond, elk met een eigen kleur en tijd.</p><ul><li>Gebruik je er eentje niet? Zet hem uit, dan zie je die ankers niet meer.</li><li>Je kunt ook een eigen dagdeel maken, bijvoorbeeld "Na schooltijd".</li><li>Dit regel je onderaan het Vandaag-scherm, of bij Meer, Instellingen, Dagdelen.</li></ul>`],
  ['⚓','Ankers', `<p>Ankers zijn de kleine dingen die je elke dag voor jezelf wilt doen, zoals douchen, lunchen of op tijd naar boven. Tik erop om af te vinken, nog een keer tikken haalt het vinkje weer weg.</p><ul><li><b>Aanpassen:</b> tik bij een dagdeel op ✏️ Aanpassen. Daar verander je de naam, het icoontje, de tijd, de punten en op welke dagen hij er staat.</li><li><b>Volgorde:</b> met de pijltjes ▲▼ zet je een anker hoger of lager.</li><li><b>Toevoegen:</b> onder elk dagdeel staat + Anker toevoegen.</li><li><b>Basisanker:</b> een anker met het roze labeltje "basis" telt ook op een zachte dag. Meer daarover bij "Je energie en zachte dagen".</li></ul>`],
  ['🎁','Startpakketjes', `<p>Kant-en-klare setjes ankers om mee te beginnen, zodat je niet bij een lege lijst start: Wolkjesochtend, Goed voor jezelf overdag en Avond zonder bank.</p><p>Het zijn maar voorbeeldjes. Haal weg wat niet bij je past en voeg toe wat wel past. Een pakketje erbij zetten kan altijd via Meer, Instellingen.</p>`],
- ['💚','Je energie en zachte dagen', `<p>Tik elke ochtend even aan hoe je je voelt: groen, oranje of rood.</p><ul><li><b>Groen:</b> je voelt je top. Je dag is geslaagd als je AL je ankers hebt gedaan.</li><li><b>Oranje:</b> het gaat wel. Je dag is geslaagd als je de helft van je ankers hebt gedaan.</li><li><b>Rood:</b> een zachte dag. Dan tellen alleen je basisankers, en is dat MEER dan genoeg. Je wolkje wordt roze en extra lief.</li></ul><p>Geslaagde dagen achter elkaar vormen je reeks, die je bovenaan ziet bij "dagen op rij".</p>`],
+ ['💚','Je energie en zachte dagen', `<p>Tik elke ochtend even aan hoe je je voelt: groen, oranje of rood.</p><ul><li><b>Groen:</b> je voelt je top. Je dag is geslaagd als je AL je ankers hebt gedaan.</li><li><b>Oranje:</b> het gaat wel. Je dag is geslaagd als je de helft van je ankers hebt gedaan.</li><li><b>Rood:</b> een zachte dag. Dan tellen alleen je basisankers, en is dat MEER dan genoeg. Je wolkje wordt roze en extra lief.</li></ul><p><b>🤒 Ziek op bed:</b> lig je echt plat, met griep of een migrainedag? Tik dan op "Ziek op bed vandaag". Vandaag hoeft er dan helemaal niks, en je reeks blijft gewoon staan. Hij telt niet door, maar hij springt ook niet terug naar 0. Je wolkje kruipt even met je onder de deken. Bedoeld voor de echte uitzonderingen, als je wel wílt maar het écht niet gaat.</p><p>Bovenaan bij "dagen op rij" zie je hoeveel dagen achter elkaar je iets voor jezelf hebt gedaan. Eén vinkje is genoeg, want elke dag dat je er bent telt. Geslaagde dagen tellen mee voor je badges en je wolkjeskrans.</p>`],
  ['⭐','Punten en verrassingen', `<p>Elk anker levert punten op, het getal achter het anker. Alles afgevinkt? Dan krijg je 20 bonuspunten voor een vol wolkje.</p><p>Soms springt er bij het afvinken zomaar een cadeautje open: bonuspunten, een lief briefje of een gratis accessoire. Hooguit één keer per dag.</p>`],
  ['🐷','Spaarpot en beloningen', `<p>Je punten sparen zich op in je spaarpot. Daar staan je beloningen in drie maten: klein, middel en groot.</p><ul><li>Heb je genoeg punten? Tik op Inwisselen. Die punten gaan dan van je spaarpot af.</li><li>Met + Beloning voeg je een eigen beloning toe. Met het potloodje verander of verwijder je er een.</li><li>Tip: plan meteen wanneer je je beloning doet, anders schuift hij op.</li></ul>`],
  ['🎀','Het kastje van je wolkje', `<p>Hier koop je accessoires voor je wolkje met je punten, zoals een strikje, zonnebril of kroontje.</p><ul><li>Wat je koopt blijft voor altijd van jou.</li><li>Uitdoen en weer aantrekken is gratis.</li><li>Je punten krijg je bij uitdoen niet terug.</li><li>Je wolkje draagt 2 spulletjes tegelijk. Trek je een derde aan, dan gaat het eerste even terug in het kastje.</li></ul>`],
- ['🏅','Badges', `<p>Badges zijn grappige mijlpalen, zoals Bankontsnapper (5x op tijd naar boven) of Lunchheldin. Bij elke badge zie je hoe ver je al bent.</p><p>Wil je dat een eigen anker meetelt voor een badge? Kies dat bij het aanpassen van het anker, onder "Telt mee voor badge".</p>`],
+ ['🏅','Badges', `<p>Badges zijn grappige mijlpalen, zoals Bankontsnapper (5x op tijd naar boven) of Lunchheldin. Bij elke badge zie je hoe ver je al bent.</p><p>Haal je een badge? Dan krijg je een feestelijk berichtje, maakt je wolkje een vreugdesprongetje en krijg je 25 bonuspunten in je spaarpot.</p><p>Wil je dat een eigen anker meetelt voor een badge? Kies dat bij het aanpassen van het anker, onder "Telt mee voor badge".</p>`],
  ['☁️','Jouw wolkjeskrans', `<p>Bij Week zie je een kring van 7 wolkjes, één voor elke dag van maandag tot en met zondag. Elk wolkje loopt vol met wat je die dag hebt afgevinkt. Helemaal vol? Dan lacht hij en krijgt hij sterretjes.</p><p>Het grote wolkje in het midden groeit met je hele week mee. Op maandag begin je met een nieuwe krans, en de oude gaat naar je galerij.</p>`],
  ['📖','Je hoofdstuk', `<p>Eén groter doel voor 4 weken, bijvoorbeeld "Ik sta weer op na mijn werk". Het begint altijd op een maandag. Je ziet bij Week in welke week je zit.</p><p>Na 4 weken kies je: een nieuw hoofdstuk, nog 4 weken door, of even niks.</p>`],
  ['📝','Weekterugblik', `<p>Bij Week zie je hoeveel geslaagde dagen je had en wat je het vaakst deed. Je schrijft er kort bij wat goed ging en wat je jezelf volgende week gunt. Fijn om op zondag even te doen.</p>`],
@@ -1148,7 +1191,9 @@ function trekAan(id){
 document.addEventListener('click', e => {
   const anker = e.target.closest('[data-anker]'); if(anker){ vinkAan(anker.dataset.anker); return; }
   const en = e.target.closest('.energie button');
-  if(en){ const d = dag(dkey(vandaag())); d.energie = d.energie === en.dataset.e ? null : en.dataset.e; Opslag.bewaar('d-' + dkey(vandaag()));
+  if(e.target.closest('#ziek-knop')){ const d = dag(dkey(vandaag())); d.ziek = !d.ziek; if(d.ziek) d.energie = null; Opslag.bewaar('d-' + dkey(vandaag()));
+    if(d.ziek){ toast('Beterschap! Je reeks blijft gewoon staan. 💗'); } render(); return; }
+  if(en){ const d = dag(dkey(vandaag())); d.energie = d.energie === en.dataset.e ? null : en.dataset.e; d.ziek = false; Opslag.bewaar('d-' + dkey(vandaag()));
     if(d.energie === 'rood') toast('Zachte dag. Alleen je basisankers tellen vandaag. 💗'); render(); return; }
   const open = e.target.closest('[data-open]');
   if(open){ ({naam:naamVel, dagdelen:dagdelenVel, ankers:ankersLijstVel, pakketjes:pakketjesVel})[open.dataset.open](); return; }
@@ -1233,7 +1278,7 @@ function herstelScherm(){
   $('#wolk .lichaam').classList.add('zweef');
   if(CLUB && !codeOk()){ toonSlot(); return; }
   await Opslag.start();
-  if(!S.settings) welkom(); else route();
+  if(!S.settings) welkom(); else { route(); checkBadges(); }
 })();
 function normCode(c){ return String(c || '').toLowerCase().replace(/\s+/g, ''); }
 function codeOk(){
@@ -1268,7 +1313,7 @@ function toonSlot(){
     try{ localStorage.setItem('wolkje-code', c); }catch(e){}
     div.remove(); document.querySelector('nav.tabs').hidden = false; $('#info-knop').hidden = false;
     await Opslag.start();
-    if(!S.settings) welkom(); else route();
+    if(!S.settings) welkom(); else { route(); checkBadges(); }
   };
 }
 </script>
