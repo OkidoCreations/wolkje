@@ -1243,6 +1243,31 @@ $('#herinnering-form').onsubmit = e => { e.preventDefault(); const t = $('#her-t
   const wk = weekKey(vandaag()); S.weeks[wk] = {...(S.weeks[wk]||{}), goed:$('#tb-goed').value, gun:$('#tb-planner').value}; Opslag.bewaar(wk); }));
 window.addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') Opslag.flush(); });
+/* ============ automatisch updaten (club) ============ */
+const APP_VERSIE = '20261122-1740';
+let updateBezig = false;
+async function zoekUpdate(){
+  if(!CLUB || updateBezig || location.protocol === 'file:' || location.hash.startsWith('#herstel')) return;
+  try{
+    const r = await fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'});
+    if(!r.ok) return;
+    const m = (await r.text()).match(/const APP_VERSIE = '([^']+)'/);
+    if(!m || m[1] === APP_VERSIE) return;
+    let al = ''; try{ al = sessionStorage.getItem('wolkje-update') || ''; }catch(e){}
+    if(al === m[1]) return; // niet blijven verversen
+    try{ sessionStorage.setItem('wolkje-update', m[1]); }catch(e){}
+    updateBezig = true;
+    Opslag.flush();
+    setTimeout(() => location.replace(location.pathname + '?v=' + encodeURIComponent(m[1]) + location.hash), 300);
+  }catch(e){}
+}
+function updateMelding(){
+  if(!CLUB) return;
+  let vorige = null; try{ vorige = localStorage.getItem('wolkje-versie'); localStorage.setItem('wolkje-versie', APP_VERSIE); }catch(e){ return; }
+  if(vorige && vorige !== APP_VERSIE) setTimeout(() => toast('Ik heb een update gekregen! ☁️✨'), 1200);
+}
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') zoekUpdate(); });
+updateMelding(); zoekUpdate();
 window.addEventListener('pagehide', () => Opslag.flush());
 let laatsteDag = dkey(vandaag());
 setInterval(() => { if(!S.settings) return; const k = dkey(vandaag()); if(k !== laatsteDag || tab === 'vandaag'){ laatsteDag = k; if(!$('#scherm').classList.contains('open')) render(); } }, 60000);
