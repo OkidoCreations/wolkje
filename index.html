@@ -826,7 +826,7 @@ function renderSpaarpot(){
 
   const st = statistiek();
   $('#badges').innerHTML = BADGES.map(b => { const keer = badgeKeer(b, st); const ja = keer >= 1; const n = badgeVoortgang(b, st);
-    const telLabel = keer > 1 ? `<span class="keer">${keer}x</span>` : '';
+    const telLabel = (keer >= 1 && !b.eenmalig) ? `<span class="keer">${keer}x</span>` : '';
     const onder = (ja && b.eenmalig) ? '' : `<div class="balk"><i style="width:${Math.round(100*n/b.doel)}%"></i></div><span class="klein">${n}/${b.doel}${ja ? ' naar de volgende' : ''}</span>`;
     return `<div class="badge ${ja ? 'ja' : ''}"><div class="medaille" aria-hidden="true">${b.ico}${telLabel}</div><b>${b.naam}</b><span class="klein">${b.uitleg}${ja && !b.eenmalig ? ` · ${keer === 1 ? '1 keer' : keer + ' keer'} gehaald` : ''}</span>${onder}</div>`; }).join('');
 }
@@ -1115,7 +1115,7 @@ const UITLEG = [
  ['⭐','Punten en verrassingen', `<p>Elk anker levert punten op, het getal achter het anker. Alles afgevinkt? Dan krijg je 20 bonuspunten voor een vol wolkje.</p><p>Soms springt er bij het afvinken zomaar een cadeautje open: bonuspunten, een lief briefje of een gratis accessoire. Hooguit één keer per dag.</p>`],
  ['🐷','Spaarpot en beloningen', `<p>Je punten sparen zich op in je spaarpot. Daar staan je beloningen in drie maten: klein, middel en groot.</p><ul><li>Heb je genoeg punten? Tik op Inwisselen. Die punten gaan dan van je spaarpot af.</li><li>Met + Beloning voeg je een eigen beloning toe. Met het potloodje verander of verwijder je er een.</li><li>Tip: plan meteen wanneer je je beloning doet, anders schuift hij op.</li></ul>`],
  ['🎀','Het kastje van je wolkje', `<p>Hier koop je accessoires voor je wolkje met je punten, zoals een strikje, zonnebril of kroontje.</p><ul><li>Wat je koopt blijft voor altijd van jou.</li><li>Uitdoen en weer aantrekken is gratis.</li><li>Je punten krijg je bij uitdoen niet terug.</li><li>Je wolkje draagt 2 spulletjes tegelijk. Trek je een derde aan, dan gaat het eerste even terug in het kastje.</li></ul>`],
- ['🏅','Badges', `<p>Badges zijn grappige mijlpalen, zoals Bankontsnapper (5x op tijd naar boven) of Lunchheldin. Bij elke badge zie je hoe ver je al bent.</p><p>Haal je een badge? Dan krijg je een feestelijk berichtje, maakt je wolkje een vreugdesprongetje en krijg je 25 bonuspunten in je spaarpot.</p><p>De meeste badges kun je vaker halen. Heb je er een helemaal vol? Dan blijft hij ingekleurd, krijg je er een goud bolletje bij met hoe vaak je hem al hebt gehaald (2x, 3x...) en begint het balkje weer opnieuw. Elke keer weer 25 bonuspunten! Alleen "Eerste stapje" en "Wolkje vol" haal je één keer.</p><p>Wil je dat een eigen anker meetelt voor een badge? Kies dat bij het aanpassen van het anker, onder "Telt mee voor badge".</p>`],
+ ['🏅','Badges', `<p>Badges zijn grappige mijlpalen, zoals Bankontsnapper (5x op tijd naar boven) of Lunchheldin. Bij elke badge zie je hoe ver je al bent.</p><p>Haal je een badge? Dan krijg je een feestelijk berichtje, maakt je wolkje een vreugdesprongetje en krijg je 25 bonuspunten in je spaarpot.</p><p>De meeste badges kun je vaker halen. Heb je er een helemaal vol? Dan blijft hij ingekleurd, krijg je er een goud bolletje bij met hoe vaak je hem al hebt gehaald (1x, 2x, 3x...) en begint het balkje weer opnieuw. Elke keer weer 25 bonuspunten! Alleen "Eerste stapje" en "Wolkje vol" haal je één keer.</p><p>Wil je dat een eigen anker meetelt voor een badge? Kies dat bij het aanpassen van het anker, onder "Telt mee voor badge".</p>`],
  ['☁️','Jouw wolkjeskrans', `<p>Bij Week zie je een kring van 7 wolkjes, één voor elke dag van maandag tot en met zondag. Elk wolkje loopt vol met wat je die dag hebt afgevinkt. Helemaal vol? Dan lacht hij en krijgt hij sterretjes.</p><p>Het grote wolkje in het midden groeit met je hele week mee. Op maandag begin je met een nieuwe krans, en de oude gaat naar je galerij.</p>`],
  ['📖','Je hoofdstuk', `<p>Eén groter doel voor 4 weken, bijvoorbeeld "Ik sta weer op na mijn werk". Het begint altijd op een maandag. Je ziet bij Week in welke week je zit.</p><p>Na 4 weken kies je: een nieuw hoofdstuk, nog 4 weken door, of even niks.</p>`],
  ['📝','Weekterugblik', `<p>Bij Week zie je hoeveel geslaagde dagen je had en wat je het vaakst deed. Je schrijft er kort bij wat goed ging en wat je jezelf volgende week gunt. Fijn om op zondag even te doen.</p>`],
@@ -1269,7 +1269,7 @@ $('#herinnering-form').onsubmit = e => { e.preventDefault(); const t = $('#her-t
 window.addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') Opslag.flush(); });
 /* ============ automatisch updaten (club) ============ */
-const APP_VERSIE = '20261123-1052';
+const APP_VERSIE = '20261123-1125';
 let updateBezig = false;
 async function zoekUpdate(){
   if(!CLUB || updateBezig || location.protocol === 'file:' || location.hash.startsWith('#herstel')) return;
