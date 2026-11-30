@@ -153,6 +153,8 @@ nav.tabs a[aria-current=page]{color:var(--navy);background:var(--mint-l)}
 .keuze{display:flex;gap:12px;align-items:flex-start;text-align:left;border:2px solid var(--rand);background:#fff;border-radius:16px;padding:12px}
 .keuze[aria-pressed=true]{border-color:var(--navy);background:var(--mint-l)}
 .keuze b{color:var(--navy)}
+.keuze .vinkrond{margin-left:auto;flex:none;align-self:center;width:28px;height:28px;border-radius:50%;border:2px solid var(--rand);display:grid;place-items:center;font-weight:700;color:var(--navy);background:#fff}
+.keuze[aria-pressed=true] .vinkrond{background:var(--navy);border-color:var(--navy);color:#fff}
 .dagen{display:flex;gap:6px;flex-wrap:wrap}
 .dagen button{width:40px;height:40px;border-radius:50%;border:2px solid var(--rand);background:#fff;font-weight:700;color:var(--navy)}
 .dagen button[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}
@@ -1051,7 +1053,7 @@ function naamVel(){
 
 /* ============ welkomstgesprekje ============ */
 function welkom(){
-  const w = {naam:'', pakket:new Set(['ochtend','overdag','avond']), reisje:{aan:true, van:'07:00', doel:'06:30', stap:10}, doel:''};
+  const w = {naam:'', pakket:new Set(), reisje:{aan:true, van:'07:00', doel:'06:30', stap:10}, doel:''};
   let stap = 0;
   $('#vel').dataset.vast = '1';
   const stippen = () => `<div class="stippen">${[0,1,2,3].map(i => `<i class="${i<=stap?'aan':''}"></i>`).join('')}</div>`;
@@ -1065,10 +1067,12 @@ function welkom(){
       tekenWolk($('#welkom-wolk'), {kleur:'goud', vul:.35});
       $('#w-ok').onclick = () => { w.naam = $('#w-naam').value.trim() || 'Wolkje'; stap = 1; toon(); };
     } else if(stap === 1){
-      openVel(`${stippen()}<h2>Waar wil jij meer rust in?</h2><p class="klein" style="margin:0">Kies één of meer startpakketjes als voorbeeld. Je kunt elk anker daarna veranderen, weghalen of zelf toevoegen. Niks kiezen mag ook, dan begin je met een lege lijst.</p>
-        <div class="keuzes">${Object.entries(PAKKETJES).map(([k,p]) => `<button class="keuze" data-pak="${k}" aria-pressed="${w.pakket.has(k)}"><span style="font-size:24px">${p.ankers[0].ico}</span><span><b>${p.titel}</b><br><span class="klein">${p.uitleg}</span></span></button>`).join('')}</div>
-        <button class="knop" id="w-ok">Verder</button><button class="tekstknop" id="w-terug">Terug</button>`);
-      $('#vel').querySelectorAll('[data-pak]').forEach(b => b.onclick = () => { const k = b.dataset.pak; w.pakket.has(k) ? w.pakket.delete(k) : w.pakket.add(k); b.setAttribute('aria-pressed', String(w.pakket.has(k))); });
+      openVel(`${stippen()}<h2>Waar wil jij meer rust in?</h2><p style="margin:0"><b>Tik aan</b> welke startpakketjes je wilt. Er komt dan een vinkje bij, en je krijgt alvast voorbeeld-ankers voor dat dagdeel.</p><p class="klein" style="margin:0">Je kunt elk anker daarna veranderen, weghalen of zelf toevoegen. Niks aantikken mag ook, dan begin je met een lege lijst.</p>
+        <div class="keuzes">${Object.entries(PAKKETJES).map(([k,p]) => `<button class="keuze" data-pak="${k}" aria-pressed="${w.pakket.has(k)}"><span style="font-size:24px">${p.ankers[0].ico}</span><span><b>${p.titel}</b><br><span class="klein">${p.uitleg}</span></span><span class="vinkrond" aria-hidden="true">${w.pakket.has(k) ? '✓' : ''}</span></button>`).join('')}</div>
+        <button class="knop" id="w-ok"></button><button class="tekstknop" id="w-terug">Terug</button>`);
+      const okTekst = () => { $('#w-ok').textContent = w.pakket.size ? 'Verder' : 'Verder met een lege lijst'; };
+      okTekst();
+      $('#vel').querySelectorAll('[data-pak]').forEach(b => b.onclick = () => { const k = b.dataset.pak; w.pakket.has(k) ? w.pakket.delete(k) : w.pakket.add(k); b.setAttribute('aria-pressed', String(w.pakket.has(k))); b.querySelector('.vinkrond').textContent = w.pakket.has(k) ? '✓' : ''; okTekst(); });
       $('#w-ok').onclick = () => { stap = 2; toon(); }; $('#w-terug').onclick = () => { stap = 0; toon(); };
     } else if(stap === 2){
       openVel(`${stippen()}<h2>Wil je eerder opstaan?</h2><p style="margin:0">Dan maken we er een reisje van. Met stapjes begin je meteen een stapje eerder, en elke week komt er een stapje bij. Of je gaat in één keer helemaal, ook prima. Een week langer op dezelfde tijd mag altijd.</p>
@@ -1089,6 +1093,26 @@ function welkom(){
     }
   };
   toon();
+}
+function losInBrowser(){
+  if(!CLUB) return false;
+  const app = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  const telefoon = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  return telefoon && !app;
+}
+function eerstInstalleren(){
+  if(!losInBrowser()){ welkom(); return; }
+  const ios = /iPhone|iPad|iPod|Macintosh/i.test(navigator.userAgent);
+  $('#vel').dataset.vast = '1';
+  openVel(`<svg viewBox="60 180 1940 1560" id="inst-wolk" style="width:160px;align-self:center"></svg>
+    <h2 style="text-align:center">Zet me eerst even op je beginscherm ☁️</h2>
+    <p style="margin:0">Dan open je mij voortaan met één tik, en blijft alles wat je instelt netjes bewaard. Doe je het later, dan moet je alles opnieuw instellen.</p>
+    <div class="melding">${ios
+      ? '<b>Op je iPhone:</b><br>1. Tik op het <b>deel-knopje</b> (vierkantje met pijltje omhoog). Zie je dat niet? Tik dan eerst op de <b>drie puntjes</b>.<br>2. Kies <b>Zet op beginscherm</b>.<br>3. Tik op <b>Voeg toe</b>.<br>4. Open mij daarna via het mint wolkje op je beginscherm.'
+      : '<b>Op je Android:</b><br>1. Tik rechtsboven op de <b>drie puntjes</b>.<br>2. Kies <b>Toevoegen aan startscherm</b> (of App installeren).<br>3. Open mij daarna via het mint wolkje op je startscherm.'}</div>
+    <button class="tekstknop" id="inst-toch">Toch hier verder</button>`);
+  tekenWolk($('#inst-wolk'), {kleur:'mint', vul:.35});
+  $('#inst-toch').onclick = () => welkom();
 }
 function klaarMetWelkom(w){
   S.settings = {versie:1, gestart:dkey(vandaag()), naam:w.naam, dagdelen:JSON.parse(JSON.stringify(STANDAARD_DAGDELEN)), ankers:[], beloningen:STANDAARD_BELONINGEN.map(b => ({...b, id:uid()})), ingewisseld:[], gekocht:[], cadeauAcc:[], aan:[], ideeen:[],
@@ -1269,7 +1293,7 @@ $('#herinnering-form').onsubmit = e => { e.preventDefault(); const t = $('#her-t
 window.addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') Opslag.flush(); });
 /* ============ automatisch updaten (club) ============ */
-const APP_VERSIE = '20261123-1125';
+const APP_VERSIE = '20261130-1318';
 let updateBezig = false;
 async function zoekUpdate(){
   if(!CLUB || updateBezig || location.protocol === 'file:' || location.hash.startsWith('#herstel')) return;
@@ -1328,7 +1352,7 @@ function herstelScherm(){
   $('#wolk .lichaam').classList.add('zweef');
   if(CLUB && !codeOk()){ toonSlot(); return; }
   await Opslag.start();
-  if(!S.settings) welkom(); else { route(); checkBadges(); }
+  if(!S.settings) eerstInstalleren(); else { route(); checkBadges(); }
 })();
 function normCode(c){ return String(c || '').toLowerCase().replace(/\s+/g, ''); }
 function codeOk(){
@@ -1363,7 +1387,7 @@ function toonSlot(){
     try{ localStorage.setItem('wolkje-code', c); }catch(e){}
     div.remove(); document.querySelector('nav.tabs').hidden = false; $('#info-knop').hidden = false;
     await Opslag.start();
-    if(!S.settings) welkom(); else { route(); checkBadges(); }
+    if(!S.settings) eerstInstalleren(); else { route(); checkBadges(); }
   };
 }
 </script>
